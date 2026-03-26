@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block title %}Catálogo de Laboratorios - FarmaciaPOS{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="bi bi-journal-text text-primary me-2"></i>Catálogo de Laboratorios</h2>
+        <p class="text-muted mb-0">Relación de laboratorios con principio activo y costos</p>
+    </div>
+    <a href="{% url 'inventario:catalogo_crear' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Nueva Entrada
+    </a>
+</div>
+
+<!-- Búsqueda -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-10">
+                <label class="form-label">Buscar en catálogo</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" class="form-control" value="{{ query }}"
+                           placeholder="Buscar por laboratorio o principio activo...">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-outline-primary w-100">Buscar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Laboratorio</th>
+                        <th>Principio Activo</th>
+                        <th class="text-end">Costo</th>
+                        <th class="text-end">Precio Venta</th>
+                        <th class="text-end">Margen</th>
+                        <th class="text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in catalogo %}
+                    <tr>
+                        <td><strong>{{ item.laboratorio.nombre }}</strong></td>
+                        <td><span class="badge bg-info-subtle text-info">{{ item.principio_activo.nombre }}</span></td>
+                        <td class="text-end">${{ item.costo|floatformat:2 }}</td>
+                        <td class="text-end">${{ item.precio_venta|floatformat:2 }}</td>
+                        <td class="text-end">
+                            {% if item.margen > 0 %}
+                            <span class="text-success fw-bold">{{ item.margen|floatformat:1 }}%</span>
+                            {% else %}
+                            <span class="text-danger">{{ item.margen|floatformat:1 }}%</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <a href="{% url 'inventario:catalogo_editar' item.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <form method="post" action="{% url 'inventario:catalogo_eliminar' item.pk %}" class="d-inline" onsubmit="return confirm('¿Eliminar esta entrada?')">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="bi bi-journal-text fs-1 d-block mb-2"></i>
+                            No hay entradas en el catálogo.
+                            <br><a href="{% url 'inventario:catalogo_crear' %}">Crear primera entrada</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

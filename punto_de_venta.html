@@ -1,0 +1,383 @@
+{% extends "base.html" %}
+
+{% block title %}Punto de Venta - FarmaciaPOS{% endblock %}
+
+{% block extra_css %}
+<style>
+    .producto-resultado {
+        cursor: pointer;
+        transition: all 0.2s;
+        border-left: 4px solid transparent;
+    }
+    .producto-resultado:hover {
+        background-color: #f0f7ff;
+        border-left-color: #0d6efd;
+    }
+    .producto-resultado.critico {
+        border-left-color: #dc3545;
+        background-color: #fff5f5;
+    }
+    .producto-resultado.proximo {
+        border-left-color: #fd7e14;
+        background-color: #fff8f0;
+    }
+    .carrito-item {
+        border-bottom: 1px solid #eee;
+        padding: 10px 0;
+    }
+    .badge-vence {
+        animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.6; }
+    }
+    #resultados-busqueda {
+        max-height: 400px;
+        overflow-y: auto;
+    }
+    .total-display {
+        font-size: 2rem;
+        font-weight: 700;
+        color: #198754;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+    <div class="col-12">
+        <h2 class="fw-bold mb-0"><i class="bi bi-cart3 text-primary me-2"></i>Punto de Venta</h2>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Panel de búsqueda -->
+    <div class="col-lg-7">
+        <div class="card mb-3">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0"><i class="bi bi-search me-2"></i>Buscar Producto</h5>
+            </div>
+            <div class="card-body">
+                <div class="input-group input-group-lg mb-3">
+                    <span class="input-group-text"><i class="bi bi-prescription2"></i></span>
+                    <input type="text" id="buscar-producto" class="form-control"
+                           placeholder="Buscar por principio activo, nombre o código de barras..."
+                           autofocus autocomplete="off">
+                    <button class="btn btn-outline-secondary" type="button" onclick="document.getElementById('buscar-producto').value=''; document.getElementById('resultados-busqueda').innerHTML='';">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <div class="alert alert-info small mb-3">
+                    <i class="bi bi-info-circle me-1"></i>
+                    <strong>Sugerencia:</strong> Busque por principio activo para ver todas las opciones disponibles.
+                    Los productos <span class="badge bg-danger badge-vence">próximos a vencer</span> se muestran primero para priorizar su venta.
+                </div>
+
+                <!-- Resultados de búsqueda -->
+                <div id="resultados-busqueda"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Carrito de venta -->
+    <div class="col-lg-5">
+        <div class="card">
+            <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                <h5 class="mb-0"><i class="bi bi-receipt me-2"></i>Ticket de Venta</h5>
+                <span class="badge bg-white text-success" id="items-count">0 productos</span>
+            </div>
+            <div class="card-body p-0">
+                <div id="carrito-items" style="max-height: 350px; overflow-y: auto; padding: 15px;">
+                    <div class="text-center text-muted py-4" id="carrito-vacio">
+                        <i class="bi bi-cart fs-1 d-block mb-2"></i>
+                        Agregue productos para iniciar la venta
+                    </div>
+                </div>
+
+                <div class="border-top p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="fs-5 fw-bold">TOTAL:</span>
+                        <span class="total-display" id="total-venta">$0.00</span>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-success btn-lg" id="btn-cobrar" onclick="registrarVenta()" disabled>
+                            <i class="bi bi-cash-coin me-2"></i>COBRAR
+                        </button>
+                        <button class="btn btn-outline-danger" id="btn-cancelar" onclick="limpiarCarrito()">
+                            <i class="bi bi-x-circle me-1"></i>Cancelar Venta
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de venta exitosa -->
+<div class="modal fade" id="modalExito" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center py-5">
+                <i class="bi bi-check-circle text-success" style="font-size: 4rem;"></i>
+                <h3 class="mt-3 fw-bold">Venta Registrada</h3>
+                <p class="text-muted" id="mensaje-exito"></p>
+                <div class="mt-3">
+                    <p class="fs-4">Folio: <strong id="folio-venta"></strong></p>
+                    <p class="fs-3 text-success fw-bold">Total: $<span id="total-final"></span></p>
+                </div>
+                <button class="btn btn-primary btn-lg mt-3" onclick="cerrarModalExito()">
+                    <i class="bi bi-plus-circle me-1"></i> Nueva Venta
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let carrito = [];
+let debounceTimer;
+
+const buscarInput = document.getElementById('buscar-producto');
+const resultadosDiv = document.getElementById('resultados-busqueda');
+const carritoDiv = document.getElementById('carrito-items');
+const totalSpan = document.getElementById('total-venta');
+const itemsCount = document.getElementById('items-count');
+const btnCobrar = document.getElementById('btn-cobrar');
+const carritoVacio = document.getElementById('carrito-vacio');
+
+// Búsqueda con debounce
+buscarInput.addEventListener('input', function() {
+    clearTimeout(debounceTimer);
+    const query = this.value.trim();
+
+    if (query.length < 2) {
+        resultadosDiv.innerHTML = '';
+        return;
+    }
+
+    debounceTimer = setTimeout(() => {
+        fetch(`/ventas/api/buscar/?q=${encodeURIComponent(query)}`)
+            .then(r => r.json())
+            .then(data => mostrarResultados(data.productos))
+            .catch(err => console.error('Error:', err));
+    }, 300);
+});
+
+function mostrarResultados(productos) {
+    if (productos.length === 0) {
+        resultadosDiv.innerHTML = `
+            <div class="text-center text-muted py-3">
+                <i class="bi bi-search fs-3 d-block mb-2"></i>
+                No se encontraron productos
+            </div>`;
+        return;
+    }
+
+    let html = '<div class="list-group">';
+    productos.forEach(p => {
+        let alertaClass = p.alerta;
+        let badgeHtml = '';
+        if (p.alerta === 'critico') {
+            badgeHtml = `<span class="badge bg-danger badge-vence"><i class="bi bi-exclamation-triangle"></i> ${p.badge} (${p.dias_para_vencer} días)</span>`;
+        } else if (p.alerta === 'proximo') {
+            badgeHtml = `<span class="badge bg-warning text-dark"><i class="bi bi-clock"></i> ${p.badge} (${p.dias_para_vencer} días)</span>`;
+        }
+
+        html += `
+            <div class="list-group-item producto-resultado ${alertaClass}" onclick='agregarAlCarrito(${JSON.stringify(p)})'>
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h6 class="mb-1 fw-bold">${p.nombre}</h6>
+                        <small class="text-muted">
+                            <i class="bi bi-upc"></i> ${p.codigo_barras} |
+                            <i class="bi bi-building"></i> ${p.laboratorio} |
+                            <i class="bi bi-prescription2"></i> ${p.principio_activo}
+                        </small>
+                        ${p.presentacion ? `<br><small class="text-muted">${p.presentacion}</small>` : ''}
+                        <br>
+                        <small>Caduca: ${p.fecha_caducidad} | Stock: <strong>${p.stock}</strong></small>
+                        ${badgeHtml ? `<br>${badgeHtml}` : ''}
+                    </div>
+                    <div class="text-end">
+                        <span class="fs-5 fw-bold text-primary">$${parseFloat(p.precio_venta).toFixed(2)}</span>
+                        <br><small class="text-success"><i class="bi bi-plus-circle"></i> Agregar</small>
+                    </div>
+                </div>
+            </div>`;
+    });
+    html += '</div>';
+    resultadosDiv.innerHTML = html;
+}
+
+function agregarAlCarrito(producto) {
+    const existente = carrito.find(item => item.id === producto.id);
+    if (existente) {
+        if (existente.cantidad < producto.stock) {
+            existente.cantidad++;
+        } else {
+            alert('Stock insuficiente para este producto');
+            return;
+        }
+    } else {
+        carrito.push({
+            id: producto.id,
+            nombre: producto.nombre,
+            codigo_barras: producto.codigo_barras,
+            precio: parseFloat(producto.precio_venta),
+            cantidad: 1,
+            stock: producto.stock,
+            principio_activo: producto.principio_activo,
+            laboratorio: producto.laboratorio
+        });
+    }
+    actualizarCarrito();
+}
+
+function actualizarCarrito() {
+    if (carrito.length === 0) {
+        carritoDiv.innerHTML = `
+            <div class="text-center text-muted py-4" id="carrito-vacio">
+                <i class="bi bi-cart fs-1 d-block mb-2"></i>
+                Agregue productos para iniciar la venta
+            </div>`;
+        btnCobrar.disabled = true;
+        totalSpan.textContent = '$0.00';
+        itemsCount.textContent = '0 productos';
+        return;
+    }
+
+    let html = '';
+    let total = 0;
+
+    carrito.forEach((item, index) => {
+        const subtotal = item.precio * item.cantidad;
+        total += subtotal;
+        html += `
+            <div class="carrito-item">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <strong>${item.nombre}</strong>
+                        <br><small class="text-muted">${item.principio_activo} - ${item.laboratorio}</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-danger" onclick="eliminarDelCarrito(${index})">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-2">
+                    <div class="input-group input-group-sm" style="width: 130px;">
+                        <button class="btn btn-outline-secondary" onclick="cambiarCantidad(${index}, -1)">
+                            <i class="bi bi-dash"></i>
+                        </button>
+                        <input type="text" class="form-control text-center" value="${item.cantidad}" readonly>
+                        <button class="btn btn-outline-secondary" onclick="cambiarCantidad(${index}, 1)">
+                            <i class="bi bi-plus"></i>
+                        </button>
+                    </div>
+                    <span class="fw-bold">$${subtotal.toFixed(2)}</span>
+                </div>
+            </div>`;
+    });
+
+    carritoDiv.innerHTML = html;
+    totalSpan.textContent = `$${total.toFixed(2)}`;
+    itemsCount.textContent = `${carrito.length} producto${carrito.length > 1 ? 's' : ''}`;
+    btnCobrar.disabled = false;
+}
+
+function cambiarCantidad(index, delta) {
+    const item = carrito[index];
+    const nuevaCantidad = item.cantidad + delta;
+    if (nuevaCantidad < 1) {
+        eliminarDelCarrito(index);
+        return;
+    }
+    if (nuevaCantidad > item.stock) {
+        alert('Stock insuficiente');
+        return;
+    }
+    item.cantidad = nuevaCantidad;
+    actualizarCarrito();
+}
+
+function eliminarDelCarrito(index) {
+    carrito.splice(index, 1);
+    actualizarCarrito();
+}
+
+function limpiarCarrito() {
+    if (carrito.length > 0 && !confirm('¿Cancelar la venta actual?')) return;
+    carrito = [];
+    actualizarCarrito();
+    buscarInput.value = '';
+    resultadosDiv.innerHTML = '';
+    buscarInput.focus();
+}
+
+function registrarVenta() {
+    if (carrito.length === 0) return;
+    if (!confirm('¿Confirmar la venta?')) return;
+
+    const items = carrito.map(item => ({
+        producto_id: item.id,
+        cantidad: item.cantidad
+    }));
+
+    fetch('/ventas/api/registrar/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify({ items: items })
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            document.getElementById('folio-venta').textContent = data.folio;
+            document.getElementById('total-final').textContent = parseFloat(data.total).toFixed(2);
+            document.getElementById('mensaje-exito').textContent = data.mensaje;
+            new bootstrap.Modal(document.getElementById('modalExito')).show();
+            carrito = [];
+            actualizarCarrito();
+            buscarInput.value = '';
+            resultadosDiv.innerHTML = '';
+        } else {
+            alert('Error: ' + data.error);
+        }
+    })
+    .catch(err => {
+        alert('Error de conexión');
+        console.error(err);
+    });
+}
+
+function cerrarModalExito() {
+    bootstrap.Modal.getInstance(document.getElementById('modalExito')).hide();
+    buscarInput.focus();
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Focus en búsqueda al cargar
+buscarInput.focus();
+</script>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+
+{% block title %}Laboratorios - FarmaciaPOS{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="bi bi-building text-primary me-2"></i>Laboratorios</h2>
+        <p class="text-muted mb-0">Catálogo de laboratorios farmacéuticos</p>
+    </div>
+    <a href="{% url 'inventario:laboratorio_crear' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Nuevo Laboratorio
+    </a>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Nombre</th>
+                        <th>Teléfono</th>
+                        <th>Dirección</th>
+                        <th>Productos</th>
+                        <th>Fecha Registro</th>
+                        <th class="text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for lab in laboratorios %}
+                    <tr>
+                        <td><strong>{{ lab.nombre }}</strong></td>
+                        <td>{{ lab.telefono|default:"-" }}</td>
+                        <td>{{ lab.direccion|default:"-"|truncatewords:10 }}</td>
+                        <td><span class="badge bg-primary">{{ lab.productos.count }}</span></td>
+                        <td>{{ lab.fecha_registro|date:"d/m/Y" }}</td>
+                        <td class="text-center">
+                            <a href="{% url 'inventario:laboratorio_editar' lab.pk %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <form method="post" action="{% url 'inventario:laboratorio_eliminar' lab.pk %}" class="d-inline" onsubmit="return confirm('¿Eliminar este laboratorio?')">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-5 text-muted">
+                            <i class="bi bi-building fs-1 d-block mb-2"></i>
+                            No hay laboratorios registrados.
+                            <br><a href="{% url 'inventario:laboratorio_crear' %}">Registrar primer laboratorio</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

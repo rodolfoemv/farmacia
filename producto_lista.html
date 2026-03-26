@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block title %}Productos - FarmaciaPOS{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1"><i class="bi bi-box-seam text-primary me-2"></i>Inventario de Productos</h2>
+        <p class="text-muted mb-0">Gestión de medicamentos y productos farmacéuticos</p>
+    </div>
+    <a href="{% url 'inventario:producto_crear' %}" class="btn btn-primary">
+        <i class="bi bi-plus-lg me-1"></i> Capturar Producto
+    </a>
+</div>
+
+<!-- Barra de búsqueda -->
+<div class="card mb-4">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-10">
+                <label class="form-label">Buscar producto</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" class="form-control" value="{{ query }}"
+                           placeholder="Buscar por código de barras, nombre, principio activo o laboratorio...">
+                </div>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-outline-primary w-100">Buscar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Tabla de productos -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Producto</th>
+                        <th>Laboratorio</th>
+                        <th>Principio Activo</th>
+                        <th>Caducidad</th>
+                        <th class="text-center">Stock</th>
+                        <th class="text-end">Precio</th>
+                        <th>Estado</th>
+                        <th class="text-center">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for producto in productos %}
+                    <tr>
+                        <td><code>{{ producto.codigo_barras }}</code></td>
+                        <td>
+                            <strong>{{ producto.nombre }}</strong>
+                            {% if producto.presentacion %}
+                            <br><small class="text-muted">{{ producto.presentacion }}</small>
+                            {% endif %}
+                        </td>
+                        <td>{{ producto.laboratorio.nombre }}</td>
+                        <td><span class="badge bg-info-subtle text-info">{{ producto.principio_activo.nombre }}</span></td>
+                        <td>
+                            {{ producto.fecha_caducidad|date:"d/m/Y" }}
+                            <br><small class="text-muted">{{ producto.dias_para_vencer }} días</small>
+                        </td>
+                        <td class="text-center">
+                            {% if producto.stock <= 5 %}
+                            <span class="badge bg-warning">{{ producto.stock }}</span>
+                            {% elif producto.stock == 0 %}
+                            <span class="badge bg-danger">Agotado</span>
+                            {% else %}
+                            <span class="badge bg-success">{{ producto.stock }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-end">${{ producto.precio_venta|floatformat:2 }}</td>
+                        <td>
+                            {% if producto.estado_caducidad == 'vencido' %}
+                            <span class="badge bg-danger"><i class="bi bi-exclamation-triangle"></i> Vencido</span>
+                            {% elif producto.estado_caducidad == 'critico' %}
+                            <span class="badge bg-warning text-dark"><i class="bi bi-clock"></i> Crítico</span>
+                            {% elif producto.estado_caducidad == 'proximo' %}
+                            <span class="badge bg-orange"><i class="bi bi-clock-history"></i> Próximo</span>
+                            {% else %}
+                            <span class="badge bg-success"><i class="bi bi-check-circle"></i> Vigente</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center">
+                            <a href="{% url 'inventario:producto_editar' producto.pk %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            <form method="post" action="{% url 'inventario:producto_eliminar' producto.pk %}" class="d-inline" onsubmit="return confirm('¿Eliminar este producto?')">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Eliminar">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="text-center py-5 text-muted">
+                            <i class="bi bi-inbox fs-1 d-block mb-2"></i>
+                            No se encontraron productos.
+                            <br><a href="{% url 'inventario:producto_crear' %}">Capturar primer producto</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
